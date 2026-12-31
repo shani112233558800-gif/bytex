@@ -1,0 +1,26 @@
+name: Commit Result JSON
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  commit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: zscore-adx-reversion
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Generate and commit result.json
+        run: |
+          STRAT="examples/community/shani112233558800-gif-zscore-adx-reversion"
+          dotnet run -c Release --project examples/Bytex.Examples -- write-sample-catalog ./catalog 5000
+          dotnet run -c Release --project src/Bytex.Cli -- backtest --config "$STRAT/backtest.json" --output ./reports
+          cp ./reports/zscore-adx-reversion-guarded/result.json "$STRAT/result.json"
+          git config user.name "Zeeshan Ali"
+          git config user.email "shani112233558800@gmail.com"
+          git add "$STRAT/result.json"
+          git commit -m "Add full backtest result.json for zscore-adx-reversion-guarded"
+          git push origin zscore-adx-reversion
