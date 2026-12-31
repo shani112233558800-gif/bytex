@@ -1,0 +1,46 @@
+name: Run My Bytex Check
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Strategy branch to test
+        default: zscore-adx-reversion
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.branch }}
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Run quickstart, live checks, validate, and backtest
+        run: |
+          set +e
+          STRAT="examples/community/shani112233558800-gif-zscore-adx-reversion"
+          echo "OS=$(lsb_release -ds 2>/dev/null || uname -a)" | tee /tmp/summary.txt
+          echo "DOTNET=$(dotnet --version)" | tee -a /tmp/summary.txt
+          echo "COMMIT=$(git rev-parse --short HEAD)" | tee -a /tmp/summary.txt
+          echo "=== BUILD ===" | tee -a /tmp/summary.txt
+          dotnet build -c Release 2>&1 | tail -n 20 | tee -a /tmp/summary.txt
+          echo "=== EMA CROSS ===" | tee -a /tmp/summary.txt
+          dotnet run --no-build -c Release --project examples/Bytex.Examples -- backtest-ema-cross 2>&1 | tee -a /tmp/summary.txt
+          echo "=== LIVE VENUES ===" | tee -a /tmp/summary.txt
+          BYTEX_LIVE_VENUE_TESTS=1 dotnet test --no-build -c Release tests/Bytex.Adapters.Tests --filter "FullyQualifiedName~Live" --logger "console;verbosity=normal" 2>&1 | tee -a /tmp/summary.txt
+          echo "=== CATALOG ===" | tee -a /tmp/summary.txt
+          dotnet run --no-build -c Release --project examples/Bytex.Examples -- write-sample-catalog ./catalog 5000 2>&1 | tee -a /tmp/summary.txt
+          echo "=== VALIDATE ===" | tee -a /tmp/summary.txt
+          dotnet run --no-build -c Release --project src/Bytex.Cli -- documents validate --document "$STRAT/strategy.json" --catalog ./catalog 2>&1 | tee -a /tmp/summary.txt
+          echo "=== BACKTEST ===" | tee -a /tmp/summary.txt
+          dotnet run --no-build -c Release --project src/Bytex.Cli -- backtest --config "$STRAT/backtest.json" --output ./reports 2>&1 | tee -a /tmp/summary.txt
+          echo "=== RESULT.JSON ===" | tee -a /tmp/summary.txt
+          cat ./reports/zscore-adx-reversion-guarded/result.json 2>&1 | tee -a /tmp/summary.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bytex-run-output
+          path: |
+            /tmp/summary.txt
+            reports/zscore-adx-reversion-guarded/result.json
